@@ -11,51 +11,161 @@
 body { max-width: 900px; margin: 0 auto; padding: 24px; }
 h1 { margin: 0 0 8px; }
 .intro { opacity: .8; margin: 0 0 24px; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 12px; margin: 20px 0; }
-.stat, .panel { background: var(--surface-1); border: 1px solid var(--border-1); border-radius: 10px; padding: 18px; }
-.stat strong { display:block; font-size: 1.8rem; margin-top: 8px; }
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin:20px 0; }
+.stat, .panel { background:var(--surface-1); border:1px solid var(--border-1); border-radius:10px; padding:18px; }
+.stat strong { display:block; font-size:1.8rem; margin-top:8px; }
+.field { display:grid; gap:6px; margin:12px 0; }
+input { box-sizing:border-box; width:100%; max-width:520px; padding:10px; border:1px solid var(--border-1); border-radius:7px; background:var(--surface-2); color:var(--ink-1); }
+button { padding:10px 14px; border:1px solid var(--border-1); border-radius:8px; background:var(--surface-2); color:var(--ink-1); cursor:pointer; }
 .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
 .actions a { display:inline-block; padding:10px 14px; border:1px solid var(--border-1); border-radius:8px; color:var(--ink-1); text-decoration:none; }
 .note { font-size:.92em; opacity:.8; line-height:1.5; }
+#status { min-height:1.5em; margin-top:12px; }
 </style>
 </head>
 <body>
 <h1>Pi-hole Mini</h1>
-<p class="intro">A compact, Pi-hole-inspired control center for iBlock Orrigin's browser-level blocking.</p>
-<div class="stats">
- <section class="stat"><span>Requests blocked since launch</span><strong id="blocked">—</strong></section>
- <section class="stat"><span>Requests allowed since launch</span><strong id="allowed">—</strong></section>
- <section class="stat"><span>Blocked on this page</span><strong id="pageBlocked">—</strong></section>
-</div>
-<section class="panel">
- <h2>Manage blocking</h2>
- <p>Use iBlock's existing filter engine and lists. Changes made here take effect through the browser extension; this does not change your router or network DNS.</p>
+<p class="intro">A compact dashboard for your Pi-hole DNS server, powered by the Pi-hole FTL API.</p>
+
+<section class="panel" aria-labelledby="connection-heading">
+ <h2 id="connection-heading">Connect to Pi-hole FTL</h2>
+ <label class="field">Pi-hole address
+  <input id="server" type="url" placeholder="http://pi.hole or http://192.168.1.2" autocomplete="url" spellcheck="false">
+ </label>
+ <label class="field">Pi-hole application password
+  <input id="password" type="password" placeholder="Enter an application password" autocomplete="current-password">
+ </label>
+ <p class="note">Use a Pi-hole v6 application password from Settings → Web interface / API. The password is used only to create an FTL API session; it is not saved. The server address is saved locally in this extension.</p>
  <div class="actions">
-  <a href="dashboard.html#3p-filters.html" target="_parent">Manage blocklists</a>
-  <a href="dashboard.html#1p-filters.html" target="_parent">My filters and blocked domains</a>
-  <a href="dashboard.html#whitelist.html" target="_parent">Allowlisted sites</a>
+  <button id="connect" type="button">Connect</button>
+  <button id="refresh" type="button" disabled>Refresh stats</button>
+ </div>
+ <p id="status" role="status" aria-live="polite">Not connected.</p>
+</section>
+
+<div class="stats" aria-live="polite">
+ <section class="stat"><span>DNS queries</span><strong id="queries">—</strong></section>
+ <section class="stat"><span>Queries blocked</span><strong id="blocked">—</strong></section>
+ <section class="stat"><span>Percent blocked</span><strong id="percent">—</strong></section>
+ <section class="stat"><span>Active clients</span><strong id="clients">—</strong></section>
+ <section class="stat"><span>Domains on gravity list</span><strong id="gravity">—</strong></section>
+ <section class="stat"><span>DNS blocking</span><strong id="blocking">—</strong></section>
+</div>
+
+<section class="panel">
+ <h2>Pi-hole controls</h2>
+ <p>These statistics come directly from Pi-hole FTL. DNS filtering continues to be performed by your Pi-hole server for devices using it as their DNS resolver; iBlock's browser filters remain separate.</p>
+ <div class="actions">
+  <a id="apiDocs" href="http://pi.hole/api/docs" target="_blank" rel="noopener noreferrer">Open this Pi-hole's API documentation</a>
+  <a href="dashboard.html#3p-filters.html" target="_parent">Manage iBlock blocklists</a>
+  <a href="dashboard.html#1p-filters.html" target="_parent">iBlock custom filters</a>
  </div>
 </section>
-<section class="panel" style="margin-top:16px">
- <h2>About Pi-hole Mini</h2>
- <p class="note">This is an in-extension, browser-scoped feature. It filters requests made by Firefox using iBlock's existing engine. It is not a DNS resolver and does not block traffic from other devices, apps, or browsers on your network. A future network-wide DNS mode would require a separate DNS service.</p>
-</section>
-<script src="js/vapi.js"></script>
-<script src="js/vapi-common.js"></script>
-<script src="js/vapi-client.js"></script>
+
 <script>
-(async () => {
- const fmt = n => Number(n || 0).toLocaleString();
- try {
-  const data = await vAPI.messaging.send('popupPanel', { what: 'getPopupData' });
-  document.getElementById('blocked').textContent = fmt(data.globalBlockedRequestCount);
-  document.getElementById('allowed').textContent = fmt(data.globalAllowedRequestCount);
-  document.getElementById('pageBlocked').textContent = fmt(data.pageCounts && data.pageCounts.blocked);
- } catch {
-  document.getElementById('blocked').textContent = 'Unavailable';
-  document.getElementById('allowed').textContent = 'Unavailable';
-  document.getElementById('pageBlocked').textContent = 'Unavailable';
+(() => {
+ 'use strict';
+
+ const $ = id => document.getElementById(id);
+ const fmt = value => Number(value ?? 0).toLocaleString();
+ let serverBase = '';
+ let sid = '';
+
+ const setStatus = message => { $('status').textContent = message; };
+ const setMetric = (id, value) => { $(id).textContent = value; };
+
+ function normalizeServer(value) {
+  const parsed = new URL(value.trim());
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+   throw new Error('Use an http:// or https:// Pi-hole address.');
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+   throw new Error('Enter only the Pi-hole server address, without credentials, query, or fragment.');
+  }
+  return parsed.origin + parsed.pathname.replace(/\/$/, '');
  }
+
+ async function api(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set('Accept', 'application/json');
+  if (sid) headers.set('X-FTL-SID', sid);
+  const response = await fetch(serverBase + path, {
+   ...options,
+   headers,
+   cache: 'no-store',
+   credentials: 'omit'
+  });
+  let payload = null;
+  if (response.status !== 204) {
+   try { payload = await response.json(); } catch { /* handled below */ }
+  }
+  if (!response.ok) {
+   const detail = payload?.error?.message || payload?.error?.key || response.statusText;
+   throw new Error(response.status === 401
+    ? 'Pi-hole rejected the session or password. Reconnect with your application password.'
+    : 'Pi-hole API error (' + response.status + '): ' + detail);
+  }
+  return payload;
+ }
+
+ async function connect() {
+  $('connect').disabled = true;
+  setStatus('Connecting to Pi-hole FTL…');
+  try {
+   serverBase = normalizeServer($('server').value);
+   localStorage.setItem('iblock-pihole-server', serverBase);
+   $('apiDocs').href = serverBase + '/api/docs';
+
+   const password = $('password').value;
+   sid = '';
+   if (password) {
+    const auth = await api('/api/auth', {
+     method: 'POST',
+     headers: { 'Content-Type': 'application/json' },
+     body: JSON.stringify({ password })
+    });
+    if (!auth?.session?.valid || !auth.session.sid) {
+     throw new Error('Pi-hole did not return a valid API session.');
+    }
+    sid = auth.session.sid;
+    $('password').value = '';
+   }
+   await refreshStats();
+  } catch (error) {
+   sid = '';
+   $('refresh').disabled = true;
+   setStatus(error.message || 'Could not connect to Pi-hole.');
+  } finally {
+   $('connect').disabled = false;
+  }
+ }
+
+ async function refreshStats() {
+  $('refresh').disabled = true;
+  try {
+   const [summary, dns] = await Promise.all([
+    api('/api/stats/summary'),
+    api('/api/dns/blocking')
+   ]);
+   const queries = summary?.queries || {};
+   const clients = summary?.clients || {};
+   const gravity = summary?.gravity || {};
+   setMetric('queries', fmt(queries.total));
+   setMetric('blocked', fmt(queries.blocked));
+   setMetric('percent', Number(queries.percent_blocked || 0).toFixed(1) + '%');
+   setMetric('clients', fmt(clients.active ?? clients.total));
+   setMetric('gravity', fmt(gravity.domains_being_blocked));
+   setMetric('blocking', dns?.blocking === true ? 'Enabled' : dns?.blocking === false ? 'Disabled' : 'Unknown');
+   $('refresh').disabled = false;
+   setStatus('Connected to Pi-hole FTL at ' + serverBase);
+  } catch (error) {
+   setStatus(error.message || 'Could not retrieve Pi-hole statistics.');
+  }
+ }
+
+ $('connect').addEventListener('click', connect);
+ $('refresh').addEventListener('click', refreshStats);
+ $('server').value = localStorage.getItem('iblock-pihole-server') || 'http://pi.hole';
 })();
 </script>
 </body>
