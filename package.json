@@ -1,5 +1,5 @@
 {
-  "name": "uBlock",
+  "name": "iblock-orrigin",
   "version": "1.0.0",
   "description": "npm dev tools",
   "type": "module",
@@ -9,14 +9,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gorhill/uBlock.git"
+    "url": "git+https://github.com/rrs7hkv/iBlock-Orrigin.git"
   },
   "author": "Raymond Hill",
   "license": "GPLv3",
   "bugs": {
-    "url": "https://github.com/gorhill/uBlock/issues"
+    "url": "https://github.com/rrs7hkv/iBlock-Orrigin/issues"
   },
-  "homepage": "https://github.com/gorhill/uBlock#readme",
+  "homepage": "https://github.com/rrs7hkv/iBlock-Orrigin#readme",
   "engines": {
     "node": ">=22",
     "npm": ">=11"
