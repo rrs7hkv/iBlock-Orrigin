@@ -47,7 +47,7 @@ h1 { margin: 0 0 8px; }
 (async () => {
  const fmt = n => Number(n || 0).toLocaleString();
  try {
-  const data = await vAPI.messaging.send('popup', { what: 'getPopupData' });
+  const data = await vAPI.messaging.send('popupPanel', { what: 'getPopupData' });
   document.getElementById('blocked').textContent = fmt(data.globalBlockedRequestCount);
   document.getElementById('allowed').textContent = fmt(data.globalAllowedRequestCount);
   document.getElementById('pageBlocked').textContent = fmt(data.pageCounts && data.pageCounts.blocked);
