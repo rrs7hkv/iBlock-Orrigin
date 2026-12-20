@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Pi-hole Mini</title>
+<link rel="stylesheet" href="css/themes/default.css">
+<link rel="stylesheet" href="css/common.css">
+<style>
+body { max-width: 900px; margin: 0 auto; padding: 24px; }
+h1 { margin: 0 0 8px; }
+.intro { opacity: .8; margin: 0 0 24px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 12px; margin: 20px 0; }
+.stat, .panel { background: var(--surface-1); border: 1px solid var(--border-1); border-radius: 10px; padding: 18px; }
+.stat strong { display:block; font-size: 1.8rem; margin-top: 8px; }
+.actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+.actions a { display:inline-block; padding:10px 14px; border:1px solid var(--border-1); border-radius:8px; color:var(--ink-1); text-decoration:none; }
+.note { font-size:.92em; opacity:.8; line-height:1.5; }
+</style>
+</head>
+<body>
+<h1>Pi-hole Mini</h1>
+<p class="intro">A compact, Pi-hole-inspired control center for iBlock Orrigin's browser-level blocking.</p>
+<div class="stats">
+ <section class="stat"><span>Requests blocked since launch</span><strong id="blocked">—</strong></section>
+ <section class="stat"><span>Requests allowed since launch</span><strong id="allowed">—</strong></section>
+ <section class="stat"><span>Blocked on this page</span><strong id="pageBlocked">—</strong></section>
+</div>
+<section class="panel">
+ <h2>Manage blocking</h2>
+ <p>Use iBlock's existing filter engine and lists. Changes made here take effect through the browser extension; this does not change your router or network DNS.</p>
+ <div class="actions">
+  <a href="dashboard.html#3p-filters.html" target="_parent">Manage blocklists</a>
+  <a href="dashboard.html#1p-filters.html" target="_parent">My filters and blocked domains</a>
+  <a href="dashboard.html#whitelist.html" target="_parent">Allowlisted sites</a>
+ </div>
+</section>
+<section class="panel" style="margin-top:16px">
+ <h2>About Pi-hole Mini</h2>
+ <p class="note">This is an in-extension, browser-scoped feature. It filters requests made by Firefox using iBlock's existing engine. It is not a DNS resolver and does not block traffic from other devices, apps, or browsers on your network. A future network-wide DNS mode would require a separate DNS service.</p>
+</section>
+<script src="js/vapi.js"></script>
+<script src="js/vapi-common.js"></script>
+<script src="js/vapi-client.js"></script>
+<script>
+(async () => {
+ const fmt = n => Number(n || 0).toLocaleString();
+ try {
+  const data = await vAPI.messaging.send('popup', { what: 'getPopupData' });
+  document.getElementById('blocked').textContent = fmt(data.globalBlockedRequestCount);
+  document.getElementById('allowed').textContent = fmt(data.globalAllowedRequestCount);
+  document.getElementById('pageBlocked').textContent = fmt(data.pageCounts && data.pageCounts.blocked);
+ } catch {
+  document.getElementById('blocked').textContent = 'Unavailable';
+  document.getElementById('allowed').textContent = 'Unavailable';
+  document.getElementById('pageBlocked').textContent = 'Unavailable';
+ }
+})();
+</script>
+</body>
+</html>
