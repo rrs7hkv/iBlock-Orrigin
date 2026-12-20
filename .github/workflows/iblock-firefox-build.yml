@@ -1,0 +1,51 @@
+name: Build iBlock Orrigin for Firefox
+
+on:
+  push:
+    branches:
+      - iblock-branding
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-firefox:
+    name: Build Firefox extension
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes make zip
+
+      - name: Fetch upstream filter assets
+        run: tools/pull-assets.sh
+
+      - name: Build Firefox extension
+        run: make firefox
+
+      - name: Package XPI
+        run: |
+          cp dist/build/uBlock0.firefox.xpi iBlock-Orrigin-firefox.xpi
+          sha256sum iBlock-Orrigin-firefox.xpi > iBlock-Orrigin-firefox.xpi.sha256
+
+      - name: Upload Firefox build
+        uses: actions/upload-artifact@v4
+        with:
+          name: iBlock-Orrigin-Firefox
+          path: |
+            iBlock-Orrigin-firefox.xpi
+            iBlock-Orrigin-firefox.xpi.sha256
+          if-no-files-found: error
+          retention-days: 30
